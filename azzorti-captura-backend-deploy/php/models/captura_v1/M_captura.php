@@ -310,6 +310,10 @@ class M_captura extends CI_Model {
         $this->db->query('UPDATE capt SET sku_conf = ' . $this->lit($azzorti_sku) . ' WHERE id = ' . $this->lit($id));
     }
 
+    public function quitar_homologacion($id) {
+        $this->db->query('UPDATE capt SET sku_conf = NULL WHERE id = ' . $this->lit($id));
+    }
+
     /**
      * server.py lineas 1657-1735. Devuelve un array con la evaluacion, o
      * ['error' => mensaje] si el SKU confirmado ya no existe (404 en el

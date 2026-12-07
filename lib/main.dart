@@ -1589,6 +1589,16 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
   String? campana;
   String? categoria;
   String punto = 'Bajo';
+  // El competidor se marca en la tienda (Momento 1); aquí se puede
+  // corregir si se marcó mal, antes de enviar (observación de la
+  // operación, dic-2026).
+  late String competidor;
+
+  @override
+  void initState() {
+    super.initState();
+    competidor = widget.captura.competidor;
+  }
 
   // "C-10" es la campaña real vigente (misma campaña con la que se cargó
   // el catálogo Azzorti en el backend) — antes decían "May-26"/"C7", que
@@ -1616,7 +1626,9 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
     'Bermuda',
     'Blusas Femeninas',
     'Blusón',
-    'Bustier',
+    // Antes "Bustier": el catálogo de Azzorti Bolivia dice "Brasier"
+    // (observaciones de la operación, dic-2026).
+    'Brasier',
     'Buzo',
     'Camibuzo',
     'Camisetas Femeninas',
@@ -1626,6 +1638,10 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
     'Crop Top Femenino',
     'Cubrecamas Dobles',
     'Cubrecamas Sencillos Infantiles',
+    // Todo lo de hogar (vasos, ollas, termos, electro...) va en una sola
+    // categoría: qué producto es se escribe en la descripción, y con esa
+    // palabra el servidor lo busca en todo el catálogo de Azzorti.
+    'Hogar',
     'Jeans Femeninos',
     'Jeans Masculinos',
     'Leggins',
@@ -1667,7 +1683,7 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
             const Text('Completar borrador',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             Text(
-                '${c.competidor} · ${c.hora}${c.precioTienda.isEmpty ? "" : " · Bs ${c.precioTienda}"}',
+                '$competidor · ${c.hora}${c.precioTienda.isEmpty ? "" : " · Bs ${c.precioTienda}"}',
                 style: const TextStyle(fontSize: 11, color: Color(0xFF9DB2D6))),
           ],
         ),
@@ -1681,6 +1697,35 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
             MiniFoto(etiqueta: 'Producto', bytes: c.fotoProducto),
           ]),
           const SizedBox(height: 20),
+          const Etiqueta('COMPETIDOR (CORRÍGELO SI SE MARCÓ MAL)'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ..._GuardadoRapidoScreenState.competidores,
+              // Un competidor guardado que ya no está en la lista se
+              // sigue mostrando, para no perderlo al abrir el borrador.
+              if (!_GuardadoRapidoScreenState.competidores.contains(c.competidor))
+                c.competidor,
+            ]
+                .map((op) => ChoiceChip(
+                      label: Text(op),
+                      selected: competidor == op,
+                      selectedColor: const Color(0xFFEFF6FF),
+                      labelStyle: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight:
+                            competidor == op ? FontWeight.w700 : FontWeight.w400,
+                        color: competidor == op
+                            ? const Color(0xFF1D4ED8)
+                            : AppColors.ink,
+                      ),
+                      onSelected: (_) => setState(() => competidor = op),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 18),
           const Etiqueta('CANAL'),
           const SizedBox(height: 8),
           Row(
@@ -1741,6 +1786,7 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
             onPressed: (campana == null || categoria == null)
                 ? null
                 : () {
+                    c.competidor = competidor;
                     c.canal = canal;
                     c.campana = campana!;
                     c.categoria = categoria!;
@@ -1825,7 +1871,7 @@ class _FichaPrecioScreenState extends State<FichaPrecioScreen> {
     // (es un perfume/maquillaje/joya, no una prenda) - se deja que
     // "características del producto" sea el dato descriptivo, como pidió
     // Yohana, en vez de forzar un OCR que no aplica a ese tipo de producto.
-    if (c.fotoEtiqueta != null && c.canal != 'Venta Directa') {
+    if (c.fotoEtiqueta != null && c.canal != 'Venta Directa' && c.categoria != 'Hogar') {
       final r = await leerEtiqueta(c.fotoEtiqueta!);
       comp1Ctrl.text = r['componente1'] ?? '';
       comp2Ctrl.text = r['componente2'] ?? '';
@@ -1853,6 +1899,10 @@ class _FichaPrecioScreenState extends State<FichaPrecioScreen> {
     final c = widget.captura;
     final vinoDeTienda = c.precioTienda.isNotEmpty;
     final esVentaDirecta = c.canal == 'Venta Directa';
+    // Hogar en Retail no es ropa: sin composición/silueta/talla/manga, y
+    // la descripción es obligatoria porque es lo que se busca en el catálogo.
+    final esHogar = !esVentaDirecta && c.categoria == 'Hogar';
+    final sinFichaRopa = esVentaDirecta || esHogar;
 
     if (analizando) {
       return Scaffold(
@@ -1895,7 +1945,7 @@ class _FichaPrecioScreenState extends State<FichaPrecioScreen> {
             MiniFoto(etiqueta: 'Producto', bytes: c.fotoProducto),
           ]),
           const SizedBox(height: 16),
-          if (esVentaDirecta)
+          if (sinFichaRopa)
             const SizedBox.shrink()
           else if (etiquetaDioDatos)
             const LeyendaAuto('✓ Detectado de la etiqueta', AppColors.green)
@@ -1911,24 +1961,30 @@ class _FichaPrecioScreenState extends State<FichaPrecioScreen> {
             ),
           const SizedBox(height: 14),
 
-          const Etiqueta('DESCRIPCIÓN DEL PRODUCTO'),
+          Etiqueta(esHogar
+              ? 'QUÉ PRODUCTO ES (OBLIGATORIO)'
+              : 'DESCRIPCIÓN DEL PRODUCTO'),
           const SizedBox(height: 8),
           CampoTexto(
             controller: descripcionCtrl,
             hint: esVentaDirecta
                 ? 'ej. Eau de parfum floral 50 ml'
-                : 'ej. Blusa floral escote redondo manga corta',
+                : esHogar
+                    ? 'ej. Olla a presión, Termo, Licuadora, Set de vasos'
+                    : 'ej. Blusa floral escote redondo manga corta',
           ),
           const SizedBox(height: 6),
           Text(
             esVentaDirecta
                 ? 'Un nombre corto que identifique el producto — ayuda a reconocerlo después en el dashboard.'
-                : 'Un nombre corto que identifique la prenda — ayuda a reconocerla después en el dashboard, igual que el catálogo de Azzorti nombra cada producto (ej. "Blusa Ref.R4874").',
+                : esHogar
+                    ? 'Escribe el tipo de producto como lo diría el catálogo (olla, sartén, tetera, termo, vasos, jarra, cubiertos, licuadora, freidora…). Con esa palabra se busca el equivalente en el catálogo de Azzorti.'
+                    : 'Un nombre corto que identifique la prenda — ayuda a reconocerla después en el dashboard, igual que el catálogo de Azzorti nombra cada producto (ej. "Blusa Ref.R4874").',
             style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
           ),
           const SizedBox(height: 16),
 
-          if (!esVentaDirecta) ...[
+          if (!sinFichaRopa) ...[
             const Etiqueta('COMPOSICIÓN — COMPONENTE 1'),
             const SizedBox(height: 8),
             CampoTexto(
@@ -1979,7 +2035,7 @@ class _FichaPrecioScreenState extends State<FichaPrecioScreen> {
                 '🔎 Sugerido de la foto del producto — revisa', AppColors.amberTxt),
           const SizedBox(height: 20),
 
-          if (!esVentaDirecta) ...[
+          if (!sinFichaRopa) ...[
             const Etiqueta('SILUETA / CORTE'),
             const SizedBox(height: 8),
             Selector(
@@ -2031,7 +2087,7 @@ class _FichaPrecioScreenState extends State<FichaPrecioScreen> {
             const SizedBox(height: 16),
           ],
 
-          Etiqueta((etiquetaDioDatos && !esVentaDirecta)
+          Etiqueta(((etiquetaDioDatos && !esVentaDirecta) || esHogar)
               ? 'CARACTERÍSTICAS DEL PRODUCTO (opcional)'
               : 'CARACTERÍSTICAS DEL PRODUCTO — DESCRÍBELO AQUÍ, NO HAY ETIQUETA'),
           const SizedBox(height: 8),
@@ -2091,19 +2147,26 @@ class _FichaPrecioScreenState extends State<FichaPrecioScreen> {
               }
               // Características libres solo es obligatorio si la etiqueta
               // no aportó ni composición ni color (o no había foto de etiqueta).
+              if (esHogar && descripcionCtrl.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text(
+                        'Escribe qué producto es (ej. Olla a presión): con eso se busca en el catálogo')));
+                return;
+              }
               final sinDatoEtiqueta = comp1Ctrl.text.trim().isEmpty;
-              if (sinDatoEtiqueta && caracteristicasCtrl.text.trim().isEmpty) {
+              if (!esHogar && sinDatoEtiqueta && caracteristicasCtrl.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                     content: Text(
                         'Como no hay datos de la etiqueta, describe las características del producto')));
                 return;
               }
               c.descripcionProducto = descripcionCtrl.text.trim();
-              c.silueta = silueta ?? '';
-              c.talla = talla ?? '';
-              c.composicion1 = comp1Ctrl.text.trim();
-              c.composicion2 = comp2Ctrl.text.trim();
-              c.manga = manga ?? '';
+              c.silueta = esHogar ? '' : (silueta ?? '');
+              c.talla = esHogar ? '' : (talla ?? '');
+              c.composicion1 = esHogar ? '' : comp1Ctrl.text.trim();
+              c.composicion2 = esHogar ? '' : comp2Ctrl.text.trim();
+              // La manga se sugiere sola desde la foto: en Hogar no aplica.
+              c.manga = esHogar ? '' : (manga ?? '');
               c.colorPrenda = colorCtrl.text.trim();
               c.detalle = detalleCtrl.text.trim();
               c.caracteristicas = caracteristicasCtrl.text.trim();
@@ -2314,9 +2377,11 @@ class _HomologacionScreenState extends State<HomologacionScreen> {
     setState(() {
       sinRespuesta = r == null;
       sugerencias = r ?? [];
-      if (sugerencias.isNotEmpty) {
-        skuSeleccionado = sugerencias.first['sku'] as String;
-      }
+      // Antes se dejaba marcado el primer candidato: al tocar "Confirmar"
+      // sin mirar, varias capturas quedaron homologadas con un producto que
+      // no se parecía (caso real dic-2026, tres prendas distintas con la
+      // misma polera R7551). Ahora hay que elegir uno a propósito.
+      skuSeleccionado = null;
       cargando = false;
     });
   }
@@ -2557,15 +2622,20 @@ class _HomologacionScreenState extends State<HomologacionScreen> {
                     }),
                     const SizedBox(height: 10),
                     FilledButton(
-                      onPressed: confirmando ? null : _confirmarYEvaluar,
+                      onPressed: (confirmando || skuSeleccionado == null)
+                          ? null
+                          : _confirmarYEvaluar,
                       child: confirmando
                           ? const SizedBox(
                               height: 20,
                               width: 20,
                               child: CircularProgressIndicator(
                                   strokeWidth: 2.4, color: Colors.white))
-                          : const Text('Confirmar y evaluar precio',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
+                          : Text(
+                              skuSeleccionado == null
+                                  ? 'Toca el producto que es la misma prenda'
+                                  : 'Confirmar y evaluar precio',
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                     const SizedBox(height: 8),
                     OutlinedButton(

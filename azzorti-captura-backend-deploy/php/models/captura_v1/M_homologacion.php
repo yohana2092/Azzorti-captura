@@ -35,7 +35,18 @@ class M_homologacion extends CI_Model {
         'babydoll' => 'BABYDOLL',
         'bermuda' => 'BERMUDA',
         'bluson' => 'BLUSON',
-        'bustier' => 'BUSTIER',
+        // "Bustier" paso a llamarse "Brasier" en la app (asi lo imprime el
+        // catalogo de Bolivia); se deja la clave vieja para las capturas
+        // que ya se guardaron con el nombre anterior.
+        'bustier' => 'BRASIER|BUSTIER',
+        'brasier' => 'BRASIER|BUSTIER',
+        // Camisas (observaciones de la operacion, dic-2026). Se aceptan
+        // los dos nombres posibles mientras se define el de la app; la
+        // manga se elige aparte en la ficha.
+        'camisas femeninas' => 'CAMISA',
+        'camisas masculinas' => 'CAMISA',
+        'camisas manga corta' => 'CAMISA',
+        'camisas manga larga' => 'CAMISA',
         'buzo' => 'BUZO',
         'camibuzo' => 'CAMIBUZO',
         'leggins' => 'LEGGIN',

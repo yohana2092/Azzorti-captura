@@ -987,6 +987,32 @@
     img.replaceWith(a);
   }
 
+  // Deja la captura sin homologar (se eligió un producto por error, o
+  // Azzorti no tiene uno parecido). Necesita el paquete del servidor de
+  // dic-2026 (capturas/homologacion_quitar): antes de eso el servidor
+  // responde 404 y se avisa en vez de fallar en silencio.
+  async function quitarHomologacion(capturaId, btnEl){
+    if(!confirm('¿Quitar la homologación de esta captura?\n\nQuedará "sin homologar" (Azzorti no tiene un producto equivalente).')) return;
+    btnEl.disabled = true;
+    try {
+      const resp = await fetch(BACKEND_URL + '/capturas/homologacion_quitar/' + capturaId, {method: 'POST'});
+      const data = await resp.json().catch(function(){ return {}; });
+      // Sin el paquete, el servidor no conoce la ruta: responde 404 o la
+      // manda a "crear captura" (400 "Faltan campos obligatorios", sin
+      // crear nada).
+      const msg = data.message || '';
+      if(!resp.ok && !/captura no encontrada/i.test(msg) && (resp.status === 404 || /faltan campos/i.test(msg))){
+        throw new Error('esta opción estará disponible cuando el desarrollador suba la actualización del servidor.');
+      }
+      if(!resp.ok) throw new Error(data.message || ('error ' + resp.status + ' del servidor'));
+      cerrarComparacionVisual();
+      sincronizarDashboard(true);
+    } catch(e) {
+      btnEl.disabled = false;
+      alert('⚠ No se pudo quitar: ' + e.message);
+    }
+  }
+
   // Elegir (o cambiar) el producto Azzorti equivalente desde el dashboard.
   // En la app, una captura ya sincronizada no se puede volver a abrir, así
   // que las que se enviaron sin homologar (o mal homologadas) se corrigen
@@ -1088,10 +1114,16 @@
           accion +
           '</div>';
       }).join('');
+      const quitar = skuActual
+        ? '<div style="margin-top:14px;text-align:center;"><button onclick="quitarHomologacion(' + capturaId + ', this)" ' +
+            'style="padding:6px 12px;border:1px solid #B42318;border-radius:8px;background:#fff;color:#B42318;cursor:pointer;font-size:11.5px;font-weight:700;">' +
+            'Ninguno es la misma prenda — quitar homologación</button></div>'
+        : '';
       document.getElementById('comparacion-cuerpo').innerHTML =
         '<div style="font-size:11.5px;color:var(--muted);margin-bottom:12px;">' + nota +
           ' Elija un producto solo si es realmente la misma prenda; si ninguno se parece, no homologue.</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;">' + tarjetas + '</div>';
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;">' + tarjetas + '</div>' +
+        quitar;
     } catch(e){
       document.getElementById('comparacion-cuerpo').innerHTML =
         '<div style="padding:30px 0;text-align:center;color:var(--muted);font-size:13px;">No se pudo comparar — revisa la conexión con el backend.</div>';

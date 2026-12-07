@@ -156,7 +156,12 @@ class Capturas extends RestController {
             return;
         }
         $base_url = $this->base_url_modulo();
-        if ($captura->canal === 'Venta Directa') {
+        // "Hogar" en Retail (vasos, ollas, termos, electro...) no es moda:
+        // se busca igual que en Venta Directa, por lo que se escribio en la
+        // descripcion y en TODO el catalogo de Azzorti, no solo en Moda.
+        $es_hogar_retail = $captura->canal !== 'Venta Directa'
+            && mb_strtolower(trim((string) $captura->categoria), 'UTF-8') === 'hogar';
+        if ($captura->canal === 'Venta Directa' || $es_hogar_retail) {
             $resultado = $this->m_homologacion->sugerir_venta_directa($captura, $base_url);
         } else {
             $resultado = $this->m_homologacion->sugerir_retail($captura, $base_url);
@@ -185,6 +190,21 @@ class Capturas extends RestController {
         }
         $this->m_captura->confirmar_homologacion($captura_id, $azzorti_sku);
         $this->response(['mensaje' => "Homologación confirmada: captura {$captura_id} <-> {$azzorti_sku}"], 200);
+    }
+
+    /**
+     * POST /capturas/homologacion_quitar/{id}: deja la captura sin
+     * homologar (equivalente elegido por error, o Azzorti no tiene un
+     * producto parecido). Se usa desde el dashboard.
+     */
+    function homologacion_quitar_post($captura_id) {
+        $captura = $this->m_captura->por_id($captura_id);
+        if (!$captura) {
+            $this->response(['status' => false, 'message' => 'Captura no encontrada'], 404);
+            return;
+        }
+        $this->m_captura->quitar_homologacion($captura_id);
+        $this->response(['mensaje' => "Homologación quitada: captura {$captura_id}"], 200);
     }
 
     /** GET /capturas/{id}/evaluacion (server.py lineas 1657-1735). */
