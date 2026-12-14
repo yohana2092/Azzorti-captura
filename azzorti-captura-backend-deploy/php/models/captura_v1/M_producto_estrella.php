@@ -491,30 +491,48 @@ class M_producto_estrella extends CI_Model {
             $pc = $r['precio_competidor'];
             $ref = $r['azzorti_referente'] ?? '';
 
+            // Producto del competidor que NO salio en el catalogo de esta
+            // campaña: se usa su ultimo precio conocido y se dice de que
+            // campaña es (pedido de Mercadeo, dic-2026). En ese caso no se
+            // compara contra su campaña anterior: seria el mismo precio.
+            $r['campana_competidor_ultimo'] = null;
+            $heredado = false;
+            if ($pc === null && $ant_comp) {
+                $pc = $ant_comp['precio_competidor'];
+                $r['precio_competidor'] = $pc;
+                $r['campana_competidor_ultimo'] = $ant_comp['campana'];
+                $heredado = true;
+            }
+            $nota_comp = $heredado
+                ? ' — precio ' . $r['competidor'] . ' de ' . $ant_comp['campana'] . ' (sin precio en esta campaña)'
+                : '';
+
             if ($r['modo'] === 'HOMOLOGO_FIJO' && $pc !== null && !empty($r['precio_azzorti'])) {
                 $r['delta_pct'] = round(($r['precio_azzorti'] - $pc) / $r['precio_azzorti'] * 100, 2);
                 $r['tipo_comparacion'] = 'azzorti';
-                $r['comparacion'] = 'vs Azzorti (' . $ref . ')';
+                $r['comparacion'] = 'vs Azzorti (' . $ref . ')' . $nota_comp;
             } elseif ($r['modo'] === 'HOMOLOGO_FIJO' && $pc !== null && $ant_azzo && $ant_azzo['precio_azzorti'] > 0) {
                 $pa = $ant_azzo['precio_azzorti'];
                 $r['delta_pct'] = round(($pa - $pc) / $pa * 100, 2);
                 $r['tipo_comparacion'] = 'azzorti_ultimo';
                 $r['precio_azzorti_ultimo'] = $pa;
                 $r['campana_azzorti_ultimo'] = $ant_azzo['campana'];
-                $r['comparacion'] = 'vs Azzorti (' . $ref . ') — último precio conocido, ' . $ant_azzo['campana'];
-            } elseif ($pc !== null && $ant_comp && $ant_comp['precio_competidor'] > 0) {
+                $r['comparacion'] = 'vs Azzorti (' . $ref . ') — último precio conocido, ' . $ant_azzo['campana'] . $nota_comp;
+            } elseif (!$heredado && $pc !== null && $ant_comp && $ant_comp['precio_competidor'] > 0) {
                 $pant = $ant_comp['precio_competidor'];
                 $r['delta_pct'] = round(($pc - $pant) / $pant * 100, 2);
                 $r['tipo_comparacion'] = 'campana_anterior';
                 $r['precio_campana_anterior'] = $pant;
                 $r['campana_anterior'] = $ant_comp['campana'];
                 $r['comparacion'] = 'vs su precio en ' . $ant_comp['campana'] . ' (Bs ' . $pant . ')';
-            } elseif ($r['modo'] !== 'HOMOLOGO_FIJO' && $pc !== null && !empty($r['precio_azzorti'])) {
+            } elseif (!$heredado && $r['modo'] !== 'HOMOLOGO_FIJO' && $pc !== null && !empty($r['precio_azzorti'])) {
                 // Archivos viejos: el Excel traia el precio anterior en la
                 // columna de Azzorti.
                 $r['delta_pct'] = round(($r['precio_azzorti'] - $pc) / $r['precio_azzorti'] * 100, 2);
                 $r['tipo_comparacion'] = 'excel';
                 $r['comparacion'] = 'vs campaña anterior (' . ($r['campana_azzorti'] ?? '') . ', ' . $ref . ')';
+            } elseif ($heredado) {
+                $r['comparacion'] = 'Sin precio en esta campaña — último precio conocido, ' . $ant_comp['campana'];
             } else {
                 $r['comparacion'] = $r['modo'] === 'HOMOLOGO_FIJO'
                     ? 'vs Azzorti (' . $ref . ') — falta precio'

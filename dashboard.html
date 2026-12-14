@@ -1772,9 +1772,11 @@
     return {
       canal: 'Venta Directa', competidor: p.competidor, categoria: p.categoria, linea: linea,
       campana: p.campana, producto: p.descripcion_competidor, precio: p.precio_competidor,
+      campanaPrecio: p.campana_competidor_ultimo || null,
+      campanaPrecioAzzorti: (p.precio_azzorti == null && p.precio_azzorti_ultimo != null) ? p.campana_azzorti_ultimo : null,
       // azzorti_referente ya es solo el nombre (o la explicación cuando no
       // hay homólogo) - no viene envuelto en "vs Azzorti (...)".
-      comparacion: p.azzorti_referente || p.comparacion, precioAzzorti: p.precio_azzorti, variacion: p.delta_pct,
+      comparacion: p.azzorti_referente || p.comparacion, precioAzzorti: (p.precio_azzorti != null ? p.precio_azzorti : p.precio_azzorti_ultimo), variacion: p.delta_pct,
     };
   }
 
@@ -1799,6 +1801,10 @@
     });
   }
 
+  function _notaCampanaReporte(campana){
+    return campana ? '<div style="font-size:10.5px;color:var(--muted);font-weight:400;white-space:nowrap;">último conocido · ' + campana + '</div>' : '';
+  }
+
   function _pintarReporte(){
     const filas = _filasReporteFiltradas();
     const tbody = document.getElementById('rep-tbody');
@@ -1815,9 +1821,11 @@
         '<td>' + f.linea + '</td>' +
         '<td>' + f.campana + '</td>' +
         '<td class="desc-txt">' + f.producto + '</td>' +
-        '<td class="price">Bs ' + f.precio + '</td>' +
+        // "—" y no "Bs null" cuando no hay precio (ni en esta campaña ni en
+        // una anterior); si es de una campaña anterior se dice cuál.
+        '<td class="price">' + (f.precio != null ? 'Bs ' + f.precio + _notaCampanaReporte(f.campanaPrecio) : '—') + '</td>' +
         '<td class="desc-txt" style="font-size:11.5px;color:var(--muted);">' + f.comparacion + '</td>' +
-        '<td class="price">' + (f.precioAzzorti != null ? 'Bs ' + f.precioAzzorti : '—') + '</td>' +
+        '<td class="price">' + (f.precioAzzorti != null ? 'Bs ' + f.precioAzzorti + _notaCampanaReporte(f.campanaPrecioAzzorti) : '—') + '</td>' +
         '<td>' + variacionHtml + '</td>';
       tbody.appendChild(tr);
     });
@@ -1828,7 +1836,7 @@
     const encabezado = ['Canal','Competidor','Categoria','Linea','Campana','Producto','Precio','Comparacion','Precio_Azzorti','Variacion_pct'];
     const lineas = [encabezado.join(',')];
     filas.forEach(function(f){
-      const campos = [f.canal, f.competidor, f.categoria || '', f.linea, f.campana, f.producto, f.precio,
+      const campos = [f.canal, f.competidor, f.categoria || '', f.linea, f.campana, f.producto, f.precio == null ? '' : f.precio,
         f.comparacion, f.precioAzzorti == null ? '' : f.precioAzzorti, f.variacion == null ? '' : f.variacion];
       lineas.push(campos.map(function(v){
         const s = String(v).replace(/"/g, '""');
@@ -2054,7 +2062,7 @@
         '<td>' + (p.categoria || '—') + '</td>' +
         '<td>' + (p.campana || '—') + '</td>' +
         '<td class="desc-txt">' + p.descripcion_competidor + '</td>' +
-        '<td class="price">' + (p.precio_competidor != null ? 'Bs ' + p.precio_competidor.toFixed(2) : '—') + '</td>' +
+        '<td class="price">' + _precioCompetidorEstrellaHtml(p) + '</td>' +
         '<td>' + fotoAzzortiHtml + '</td>' +
         '<td>' + campanaAzzortiTxt + '</td>' +
         '<td class="desc-txt" style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + referenteTxt.replace(/"/g,'') + '">' + referenteTxt + '</td>' +
@@ -2070,6 +2078,18 @@
   // Precio Azzorti + Variación de un producto estrella, según contra qué se
   // compara (ver M_producto_estrella::listar): Azzorti de la campaña, último
   // precio Azzorti conocido, o el mismo producto en su campaña anterior.
+  // Precio del competidor; si el producto no salio en el catalogo de esta
+  // campaña, el servidor manda su ultimo precio conocido y de que campaña
+  // es (campana_competidor_ultimo) - se avisa debajo del precio.
+  function _precioCompetidorEstrellaHtml(p){
+    if(p.precio_competidor == null) return '—';
+    let html = 'Bs ' + Number(p.precio_competidor).toFixed(2);
+    if(p.campana_competidor_ultimo){
+      html += '<div style="font-size:10.5px;color:var(--muted);font-weight:400;white-space:nowrap;">último conocido · ' + p.campana_competidor_ultimo + '</div>';
+    }
+    return html;
+  }
+
   function _celdasComparacionEstrella(p){
     const fmt = function(v){ return 'Bs ' + Number(v).toFixed(2); };
     const nota = function(t){ return '<div style="font-size:10.5px;color:var(--muted);font-weight:400;white-space:nowrap;">' + t + '</div>'; };
@@ -2144,7 +2164,7 @@
         '<td>' + (p.categoria || '—') + '</td>' +
         '<td>' + (p.campana || '—') + '</td>' +
         '<td class="desc-txt">' + p.descripcion_competidor + '</td>' +
-        '<td class="price">' + (p.precio_competidor != null ? 'Bs ' + p.precio_competidor.toFixed(2) : '—') + '</td>' +
+        '<td class="price">' + _precioCompetidorEstrellaHtml(p) + '</td>' +
         '<td>' + fotoAzzortiHtml + '</td>' +
         '<td>' + campanaAzzortiTxt + '</td>' +
         '<td class="desc-txt" style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + referenteTxt.replace(/"/g,'') + '">' + referenteTxt + '</td>' +
