@@ -18,6 +18,10 @@ class M_homologacion extends CI_Model {
         'camisetas masculinas' => 'CAMISETA|POLERA',
         'polos masculinos' => 'POLO',
         'camisetas femeninas' => 'CAMISETA|POLERA',
+        // "Camisetas" paso a llamarse "Poleras" en la app (dic-2026); las
+        // claves viejas quedan para las capturas ya guardadas.
+        'poleras femeninas' => 'CAMISETA|POLERA',
+        'poleras masculinas' => 'CAMISETA|POLERA',
         'crop top femenino' => 'CROP',
         'jeans femeninos' => 'JEAN',
         'jeans masculinos' => 'JEAN',

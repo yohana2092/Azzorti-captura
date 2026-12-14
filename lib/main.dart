@@ -182,6 +182,9 @@ Future<Uint8List?> tomarFotoReal(BuildContext context) async {
   try {
     final XFile? foto = await _picker.pickImage(
       source: ImageSource.camera,
+      // Siempre la cámara de atrás: todas las fotos son de productos y
+      // etiquetas (antes abría la frontal en algunos celulares).
+      preferredCameraDevice: CameraDevice.rear,
       maxWidth: 1600,
       imageQuality: 85,
     );
@@ -1631,8 +1634,11 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
     'Brasier',
     'Buzo',
     'Camibuzo',
-    'Camisetas Femeninas',
-    'Camisetas Masculinas',
+    // Camisas (con manga corta o larga, se elige en la ficha) y Poleras
+    // (antes "Camisetas": en Bolivia y en el catálogo se dice "Polera").
+    // Pruebas de usuario, dic-2026.
+    'Camisas Femeninas',
+    'Camisas Masculinas',
     'Chaquetas Femeninas',
     'Chaquetas Masculinas',
     'Crop Top Femenino',
@@ -1647,7 +1653,12 @@ class _CompletarContextoScreenState extends State<CompletarContextoScreen> {
     'Leggins',
     'Lencería PPP',
     'Mochilas Infantiles',
+    // Para prendas sin categoría propia (ej. faldas). El servidor busca el
+    // equivalente Azzorti por lo que se escriba en la descripción.
+    'Otra ropa',
     'Panty',
+    'Poleras Femeninas',
+    'Poleras Masculinas',
     'Polos Masculinos',
     'Sábanas Dobles',
     'Toallas',

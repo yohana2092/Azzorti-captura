@@ -297,7 +297,10 @@
 
         <div class="kpis">
           <div class="kpi"><div class="lbl">Competidores monitoreados</div><div class="num">8</div><div class="sub">catálogos de venta directa</div></div>
-          <div class="kpi">
+          <!-- Oculto (pruebas de usuario, dic-2026): todos los catálogos ya
+               vienen en bolivianos. Se deja en la página para no romper el
+               código que lo lee. -->
+          <div class="kpi" style="display:none;">
             <div class="lbl">Tipo de cambio vigente</div>
             <div class="num">
               <input id="input-tc" type="number" step="0.01" value="6.96"
@@ -1029,7 +1032,10 @@
     try {
       const resp = await fetch(BACKEND_URL + '/capturas/homologacion_confirmar/' + capturaId, {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        // Sin 'Content-Type: application/json': con ese encabezado el
+        // navegador pide un permiso previo (OPTIONS) que el servidor
+        // rechaza (405) y el guardado nunca llega. Como texto plano
+        // no hay permiso previo y el servidor igual lee el JSON.
         body: JSON.stringify({azzorti_sku: String(sku)}),
       });
       const data = await resp.json().catch(function(){ return {}; });
@@ -1176,7 +1182,10 @@
     try {
       const resp = await fetch(BACKEND_URL + '/configuracion/umbral_alerta', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        // Sin 'Content-Type: application/json': con ese encabezado el
+        // navegador pide un permiso previo (OPTIONS) que el servidor
+        // rechaza (405) y el guardado nunca llega. Como texto plano
+        // no hay permiso previo y el servidor igual lee el JSON.
         body: JSON.stringify({umbral_pct: valor}),
       });
       if(!resp.ok) throw new Error();
@@ -1213,7 +1222,10 @@
     try {
       const resp = await fetch(BACKEND_URL + '/configuracion/tipo_cambio', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        // Sin 'Content-Type: application/json': con ese encabezado el
+        // navegador pide un permiso previo (OPTIONS) que el servidor
+        // rechaza (405) y el guardado nunca llega. Como texto plano
+        // no hay permiso previo y el servidor igual lee el JSON.
         body: JSON.stringify({tc: valor}),
       });
       if(!resp.ok) throw new Error();
@@ -1455,10 +1467,9 @@
           return '<tr>' +
             '<td>' + c.campana + '</td>' +
             '<td><a href="' + c.archivo_url + '" target="_blank" rel="noopener">Ver archivo</a></td>' +
-            '<td>' + (esPdf
-              ? '<button onclick="detectarOfertas(' + c.id + ', this)" style="padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;font-size:11.5px;">Detectar ofertas</button>'
-              : '<span style="font-size:11.5px;color:var(--muted);">Solo aplica a PDF</span>') +
-              '<div id="ofertas-cat-' + c.id + '" style="margin-top:6px;font-size:11.5px;color:var(--muted);"></div></td>' +
+            // "Ofertas identificadas / Detectar ofertas" se ocultó (pruebas
+            // de usuario, dic-2026): dependía de un Excel de ofertas que no
+            // es parte del proceso actual y mostraba un mensaje técnico.
             (esAzzorti
               ? '<td>' + (esPdf
                   ? '<button onclick="indexarProductos(' + c.id + ', this)" style="padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;font-size:11.5px;">Indexar productos</button>'
@@ -1473,13 +1484,12 @@
         panel.innerHTML =
           '<div class="panel-head"><h3>' + (esAzzorti ? '⭐ ' : '') + competidor + '</h3>' +
             '<span class="cat-policy">' + catalogos.length + ' catálogo(s)</span></div>' +
-          '<table><thead><tr><th>Campaña</th><th>Archivo</th><th>Ofertas identificadas</th>' +
+          '<table><thead><tr><th>Campaña</th><th>Archivo</th>' +
             (esAzzorti ? '<th>Homologación Venta Directa</th>' : '<th>Producto estrella</th>') +
             '<th>Acciones</th>' +
           '</tr></thead><tbody>' + filas + '</tbody></table>';
         cont.appendChild(panel);
         catalogos.forEach(function(c){
-          _pintarOfertasDeCatalogo(c.id);
           if(esAzzorti) _pintarEstadoIndexado(c.id);
         });
       });
@@ -2253,7 +2263,10 @@
     try {
       const resp = await fetch(BACKEND_URL + '/capturas', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        // Sin 'Content-Type: application/json': con ese encabezado el
+        // navegador pide un permiso previo (OPTIONS) que el servidor
+        // rechaza (405) y el guardado nunca llega. Como texto plano
+        // no hay permiso previo y el servidor igual lee el JSON.
         body: JSON.stringify({
           competidor: cat.competidor,
           canal: 'Venta Directa',
