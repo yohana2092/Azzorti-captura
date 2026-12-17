@@ -127,6 +127,44 @@ Convenciones ya establecidas (ver README.md para el detalle):
    limpiar catálogos de prueba/viejos ella misma, sin necesitar SQL — es
    justo lo que hacía falta para el problema del punto 6.
 
+## Estado al 2026-12-17: pruebas de aceptación terminadas, paso a producción
+
+Entre septiembre y diciembre de 2026 el sistema se probó con la operación de
+Bolivia y se entregaron paquetes de servidor al desarrollador de forma
+incremental. Los zips vivieron en `entregas/`, una carpeta que NO se versiona.
+El último paquete es `paquete_servidor_2026-12-16`; está en producción y
+validado el 2026-12-17. El formato de aceptación de pruebas ya está firmado.
+
+Hechos clave que hay que saber antes de tocar algo:
+- **Informix de producción rechaza `COALESCE` dentro de un `UPDATE`**
+  (devuelve "A Database Error Occurred"). Por eso los upsert de
+  `M_producto_estrella` y `M_oferta_referencia` arman la expresión en PHP
+  (`'columna'` o el literal) en vez de usar `COALESCE(lit, columna)`.
+- **Producción responde 405 a `OPTIONS` (preflight de CORS).** Por eso el
+  dashboard (GitHub Pages) manda los JSON como `text/plain`. Un header
+  propio, como `Authorization`, rompería todas las llamadas del dashboard.
+- **Subida por partes:** el servidor tiene un límite de 4M/8M que no se
+  puede subir. El dashboard parte los archivos en pedazos de 3 MB que van a
+  `catalogos/subir_parte`, y `Archivo_util::archivo_recibido()` los une.
+- **El indexado se hace en tandas de 2 páginas desde el dashboard**, con
+  reintentos. Si se intenta en un solo pedido, da 504.
+- **Productos en cuotas:** `Texto_util::precio_contado_cuotas()` toma el
+  precio de contado (1 cuota), no el valor de cada cuota. Se aplica al
+  indexar y también al leer (`M_catalogo::corregir_precio_cuotas`), así que
+  no hace falta re-indexar.
+- **Foto del producto homologado:** `M_captura::foto_catalogo()` la toma del
+  catálogo al que pertenece el producto, y si el archivo no existe devuelve
+  null.
+- **Productos estrella:** la tabla es `capt_prod_estr`, no `prod_estr`,
+  porque ese nombre ya lo usa otra tabla de la empresa. El historial entre
+  campañas une los productos por `comp|desc_comp` exacto: la descripción
+  tiene que ser idéntica en cada campaña. "Comparar con la campaña
+  anterior" se activa desde la columna referente del Excel.
+- La app Android (Flutter) se **actualiza encima, nunca se desinstala**:
+  desinstalarla borra los borradores guardados en el teléfono. La última
+  versión es la 2.6. El Perfil todavía muestra un texto fijo "V2.1", que no
+  es la versión real.
+
 ## Cosas confirmadas por prueba directa en el servidor real (no supuestas)
 
 - `RUTA_TEMPORALES` real: `servicioweb2bol.azzorti.co/temporales/`.
@@ -139,6 +177,21 @@ Convenciones ya establecidas (ver README.md para el detalle):
 
 ## Pendiente / cosas que la persona todavía tiene que hacer o decidir
 
+Al 2026-12-17:
+- **Limpieza de datos de prueba antes de la operación real.** Se borran
+  `capt`, `capt_prod_estr`, `ofer_refe` y todos los catálogos (`cata_comp`,
+  `cata_prod`, `cata_ofer`) con sus carpetas de archivos. Se conservan
+  `azzo_prod`, `poli_prec` y `capt_conf`. El script, con su respaldo previo,
+  se le entrega al desarrollador; estaba en confirmación final.
+- **Login:** la app y el dashboard no tienen usuario ni contraseña. Se
+  decidió agregarlos con el desarrollador (posible restricción al dominio
+  azzorti). Ojo con el punto del 405/preflight de arriba.
+- Mejoras opcionales que quedaron para después: mostrar la versión real en
+  el Perfil de la app, una lista de categorías en el registro manual de
+  producto estrella, y el precio del forro 629898 (cuotas) que todavía se
+  lee mal.
+
+Pendientes históricos (septiembre, la mayoría ya resueltos):
 - Volver a correr `indexar-productos` (por tandas, desde el dashboard)
   sobre los catálogos reales que ya estén subidos, para que los últimos
   fixes de OCR queden guardados en la base — los datos viejos en

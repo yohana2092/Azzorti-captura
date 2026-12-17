@@ -51,6 +51,16 @@ class Texto_util {
     // precio propio - ver comentario ahi.
     const PRECIO_COMPARTIDO_RE = '/(?:QUE\s+ELIJAS|CUALQUIERA|C\/U)[\s\S]{0,25}?B?S\.\s*(\d+)[.,\s](\d{2})/i';
 
+    // Productos "PAGO A CUOTAS" (Hogar: ollas, electrodomesticos): el
+    // catalogo imprime el valor de cada cuota Y el precio de contado
+    // ("2 Cuotas de Bs. 299.99 / 1 Cuota de Bs. 599.99"). Confirmado en
+    // produccion (olla a presion P182902, C17 pag. 197): se tomaba el
+    // PRIMER precio (la cuota, Bs 299.99) en vez del precio total. Ademas
+    // el OCR leyo el total sin punto decimal ("Bs. 59999"), por eso aca
+    // la parte decimal es opcional.
+    const CUOTA_RE = '/CUOTA/i';
+    const PRECIO_CUOTA_RE = '/B?S\.\s*(\d+)(?:[.,\s](\d{2}))?(?!\d)/i';
+
     // server.py linea 2148 ("3. ", "4. " - numeros de item de lista).
     const ITEM_NUM_RE = '/\b([1-9])\.\s/';
 
@@ -658,6 +668,10 @@ class Texto_util {
             if (preg_match(self::PRECIO_RE, mb_strtoupper($this->sin_acentos($texto_cercano), 'UTF-8'), $m)) {
                 $precio = (float) ($m[1] . '.' . $m[2]);
             }
+            $contado = $this->precio_contado_cuotas($texto_cercano);
+            if ($contado !== null) {
+                $precio = $contado;
+            }
             $resultados[] = [
                 'producto_codigo' => $ancla['codigo'],
                 'texto_cercano' => mb_substr($texto_cercano, 0, 500),
@@ -741,10 +755,67 @@ class Texto_util {
      * legitimo comparte un solo precio para todas sus referencias; la
      * mezcla real trae el precio de CADA producto por separado.
      */
+    /**
+     * Precio de CONTADO (1 cuota = precio total) de un producto "PAGO A
+     * CUOTAS" (ver CUOTA_RE). Reglas, probadas contra los productos en
+     * cuotas de los catalogos C17 2026 y C01 2027:
+     * - Se ignora el "P. Regular Bs. X" (precio tachado de oferta, ej.
+     *   parrilla A43982: contado 399.99, P. Regular 549.99).
+     * - Si hay una pareja "cuota x 2 = contado" (ej. 299.99 / 599.99), el
+     *   contado es el mayor de la pareja - aunque el texto traiga ademas
+     *   el precio de un producto vecino (ej. chaleco R6775 junto a una
+     *   camisa de 329.99).
+     * - Si no hay pareja pero hay exactamente 2 precios, el mayor (el OCR
+     *   a veces lee mal la cuota: "549.99" en vez de "349.99" junto a
+     *   "699.99").
+     * - Si hay 1 solo precio, ese.
+     * Un numero sin separador decimal de 4+ cifras ("Bs. 59999") se lee
+     * con las 2 ultimas cifras como centavos (los precios del catalogo
+     * siempre llevan centavos). Devuelve null si el texto no es de cuotas
+     * o el caso es ambiguo - el llamador se queda con el precio normal.
+     */
+    public function precio_contado_cuotas($texto_cercano) {
+        if ($texto_cercano === null || !preg_match(self::CUOTA_RE, $texto_cercano)) {
+            return null;
+        }
+        $texto = mb_strtoupper($this->sin_acentos($texto_cercano), 'UTF-8');
+        $texto = preg_replace('/(P\.?\s*)?REGUL\p{L}*\s*B?S\.?\s*\d+(?:[.,\s]\d{2})?/iu', ' ', $texto);
+        if (!preg_match_all(self::PRECIO_CUOTA_RE, $texto, $m, PREG_SET_ORDER)) {
+            return null;
+        }
+        $precios = [];
+        foreach ($m as $p) {
+            if (isset($p[2]) && $p[2] !== '') {
+                $valor = (float) ($p[1] . '.' . $p[2]);
+            } elseif (strlen($p[1]) >= 4) {
+                $valor = (float) (substr($p[1], 0, -2) . '.' . substr($p[1], -2));
+            } else {
+                continue;
+            }
+            if ($valor > 0) {
+                $precios[(string) $valor] = $valor;
+            }
+        }
+        $precios = array_values($precios);
+        rsort($precios);
+        foreach ($precios as $total) {
+            foreach ($precios as $cuota) {
+                if ($cuota < $total && abs($total - 2 * $cuota) <= 1.0) {
+                    return $total;
+                }
+            }
+        }
+        if (count($precios) === 2 || count($precios) === 1) {
+            return $precios[0];
+        }
+        return null;
+    }
+
     public function texto_mezclado($texto_cercano) {
         if ($texto_cercano === null) {
             return false;
         }
+        $es_cuotas = (bool) preg_match(self::CUOTA_RE, $texto_cercano);
         // El precio "P. Regular Bs. X" (precio tachado de una oferta) es
         // del MISMO producto - antes contaba como segundo precio y el
         // producto se descartaba como "mezclado" (confirmado: Reloj
@@ -752,6 +823,26 @@ class Texto_util {
         $texto_cercano = preg_replace('/(P\.?\s*)?REGUL\p{L}*\s*B?S\.?\s*\d+(?:[.,\s]\d{2})?/iu', ' ', $texto_cercano);
         preg_match_all(self::PRECIO_RE, $texto_cercano, $m_precio);
         $precios = array_unique($m_precio[0]);
+
+        // Producto "PAGO A CUOTAS": el valor de la cuota (la mitad del
+        // contado) es del MISMO producto - no cuenta como segundo precio.
+        // Si aun asi quedan 2+ precios, si es texto mezclado (ej. pagina
+        // de 3 forros de sofa donde solo uno va en cuotas).
+        if ($es_cuotas && count($m_precio[1]) >= 2) {
+            $valores = [];
+            foreach ($m_precio[1] as $i => $entero) {
+                $valores[(string) (float) ($entero . '.' . $m_precio[2][$i])] = (float) ($entero . '.' . $m_precio[2][$i]);
+            }
+            $sin_cuota = array_filter($valores, function ($v) use ($valores) {
+                foreach ($valores as $w) {
+                    if ($w > $v && abs($w - 2 * $v) <= 1.0) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            return count($sin_cuota) >= 2;
+        }
 
         return count($precios) >= 2;
     }

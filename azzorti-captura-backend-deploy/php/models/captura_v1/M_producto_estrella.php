@@ -148,8 +148,13 @@ class M_producto_estrella extends CI_Model {
             // que en cualquier otro campo (ver Informix_util::literal) -
             // el resultado semantico de "no pisar la foto existente si la
             // nueva importacion no trae una" es identico.
-            $foto_competidor_sql = $foto_competidor_nombre === null ? 'foto_comp' : 'COALESCE(' . $this->lit($foto_competidor_nombre) . ', foto_comp)';
-            $foto_azzorti_sql = $foto_azzorti_nombre === null ? 'foto_azzo' : 'COALESCE(' . $this->lit($foto_azzorti_nombre) . ', foto_azzo)';
+            // Sin COALESCE: el Informix de produccion rechaza el UPDATE con
+            // COALESCE (Database Error, confirmado 2026-12-16 al re-importar
+            // un producto estrella ya existente - el INSERT de la primera
+            // vez si funcionaba). En esta rama el nombre nunca es null, asi
+            // que COALESCE(nombre, col) siempre era el nombre.
+            $foto_competidor_sql = $foto_competidor_nombre === null ? 'foto_comp' : $this->lit($foto_competidor_nombre);
+            $foto_azzorti_sql = $foto_azzorti_nombre === null ? 'foto_azzo' : $this->lit($foto_azzorti_nombre);
             $sql = 'UPDATE capt_prod_estr SET cate = ' . $this->lit($f['categoria']) . ', modo = ' . $this->lit($f['modo'])
                 . ', azzo_refe = ' . $this->lit($f['azzorti_referente'])
                 . ', prec_comp = ' . $this->lit($f['precio_competidor']) . ', prec_azzo = ' . $this->lit($f['precio_azzorti'])

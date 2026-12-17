@@ -181,7 +181,8 @@ class Vision_util {
             . 'del mismo, prefiere la individual sobre sets o kits). Si aparece, dame: el codigo impreso del '
             . 'producto (despues de "Cod.", "Cód." o "COD."), el nombre tal como esta impreso, y el PRECIO DE '
             . 'VENTA en bolivianos que paga la clienta (el precio grande "Bs NNN" o "A SOLO Bs NNN"; NO el '
-            . '"Valorizado en", NI el "P. Regular", NI precios de otros productos). '
+            . '"Valorizado en", NI el "P. Regular", NI precios de otros productos; si es "PAGO A CUOTAS", el '
+            . 'precio TOTAL de contado / 1 cuota, NO el valor de cada cuota). '
             . ($con_foto ? 'Dame tambien un porcentaje 0-100 de que tan parecido es VISUALMENTE el producto de la '
                 . 'pagina a la foto de referencia (envase/frasco, forma, color). ' : 'En "similitud_pct" pon 100 '
                 . 'si el nombre impreso coincide claramente, menos si dudas. ')

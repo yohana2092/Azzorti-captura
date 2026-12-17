@@ -251,20 +251,42 @@ class M_catalogo extends CI_Model {
         return ['total_productos' => $total, 'con_precio' => $con_precio];
     }
 
+    /**
+     * Productos "PAGO A CUOTAS" ya indexados ANTES de corregir el lector
+     * (ver Texto_util::precio_contado_cuotas): en la base quedo guardado
+     * el valor de UNA cuota (ej. olla P182902: Bs 299.99 en vez de
+     * 599.99). Se corrige al leer, a partir del texto_cercano guardado,
+     * para no tener que volver a indexar los catalogos ya cargados.
+     * Acepta una fila o un arreglo de filas (o null).
+     */
+    private function corregir_precio_cuotas($filas) {
+        if (!$filas) {
+            return $filas;
+        }
+        $this->load->library('texto_util');
+        foreach ((is_array($filas) ? $filas : [$filas]) as $f) {
+            $contado = $this->texto_util->precio_contado_cuotas($f->texto_cercano ?? null);
+            if ($contado !== null) {
+                $f->precio = $contado;
+            }
+        }
+        return $filas;
+    }
+
     /** server.py lineas 1464-1466: todos los productos indexados de un catalogo. */
     public function productos_de($catalogo_id) {
-        return $this->db->query(
+        return $this->corregir_precio_cuotas($this->db->query(
             'SELECT ' . self::COLUMNAS_PRODUCTO . ' FROM cata_prod WHERE cata_id = ' . $this->lit($catalogo_id)
-        )->result();
+        )->result());
     }
 
     /** server.py lineas 1674-1677, 1767-1771, 1780-1785, 1227-1231, 1276-1280:
      * precio mas reciente con dato de un producto_codigo ya indexado. */
     public function producto_con_precio($producto_codigo) {
-        return $this->db->query(
+        return $this->corregir_precio_cuotas($this->db->query(
             'SELECT FIRST 1 prod_codi AS sku, prec AS precio, pagi AS pagina, txt_cerc AS texto_cercano, cata_id AS catalogo_id FROM cata_prod '
             . 'WHERE prod_codi = ' . $this->lit($producto_codigo) . ' AND prec IS NOT NULL ORDER BY id DESC'
-        )->row();
+        )->row());
     }
 
     /**
@@ -277,10 +299,10 @@ class M_catalogo extends CI_Model {
      * existe, solo falta el precio para comparar.
      */
     public function producto_por_codigo($producto_codigo) {
-        return $this->db->query(
+        return $this->corregir_precio_cuotas($this->db->query(
             'SELECT FIRST 1 prod_codi AS sku, prec AS precio, pagi AS pagina, txt_cerc AS texto_cercano, cata_id AS catalogo_id FROM cata_prod '
             . 'WHERE prod_codi = ' . $this->lit($producto_codigo) . ' ORDER BY id DESC'
-        )->row();
+        )->row());
     }
 
     /** server.py linea 1635: existencia simple (Venta Directa, confirmar homologacion). */
@@ -305,13 +327,13 @@ class M_catalogo extends CI_Model {
      * mismo patron que ya usa sugerir_venta_directa.
      */
     public function candidatos_moda_azzorti($catalogo_id) {
-        return $this->db->query(
+        return $this->corregir_precio_cuotas($this->db->query(
             "SELECT id, cata_id AS catalogo_id, pagi AS pagina, prod_codi AS producto_codigo, "
             . "txt_cerc AS texto_cercano, prec AS precio, secc AS seccion, fcre AS creado_en "
             . "FROM cata_prod "
             . "WHERE cata_id = " . $this->lit($catalogo_id) . " "
             . "AND (secc IS NULL OR UPPER(secc) LIKE '%MODA%')"
-        )->result();
+        )->result());
     }
 
     private $desfase_cache = [];

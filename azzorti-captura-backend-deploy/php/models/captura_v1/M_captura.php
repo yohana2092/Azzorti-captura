@@ -185,14 +185,13 @@ class M_captura extends CI_Model {
                 $prod = $this->m_catalogo->producto_con_precio($d['azzorti_sku_confirmado']);
                 if ($prod) {
                     $delta = ($prod->precio - $d['precio']) / $prod->precio * 100;
-                    $catalogo_azz = $this->m_catalogo->catalogo_azzorti_mas_reciente();
-                    $nombre_foto = $catalogo_azz ? "{$catalogo_azz->id}_{$prod->pagina}_{$prod->sku}.png" : null;
                     // foto_url = recorte chico (miniatura), foto_grande_url =
                     // PAGINA COMPLETA para la vista previa al hacer clic -
                     // mismo criterio que ya usa M_homologacion (sugerencias),
                     // que esta pantalla no estaba siguiendo: el recorte chico
                     // no alcanza a mostrar la prenda completa al ampliarlo.
-                    $nombre_completa = $catalogo_azz ? "{$catalogo_azz->id}_{$prod->pagina}_completa.png" : null;
+                    $nombre_foto = $this->foto_catalogo($prod, "{$prod->sku}.png");
+                    $nombre_completa = $this->foto_catalogo($prod, 'completa.png');
                     $d['homologacion'] = [
                         'azzorti_sku' => $prod->sku,
                         'azzorti_descripcion' => $this->nombre_producto($prod->texto_cercano, $prod->sku),
@@ -231,9 +230,8 @@ class M_captura extends CI_Model {
                     $prod = $this->m_catalogo->producto_con_precio($d['azzorti_sku_confirmado']);
                     if ($prod) {
                         $delta = ($prod->precio - $d['precio']) / $prod->precio * 100;
-                        $catalogo_azz = $this->m_catalogo->catalogo_azzorti_mas_reciente();
-                        $nombre_foto = $catalogo_azz ? "{$catalogo_azz->id}_{$prod->pagina}_{$prod->sku}.png" : null;
-                        $nombre_completa = $catalogo_azz ? "{$catalogo_azz->id}_{$prod->pagina}_completa.png" : null;
+                        $nombre_foto = $this->foto_catalogo($prod, "{$prod->sku}.png");
+                        $nombre_completa = $this->foto_catalogo($prod, 'completa.png');
                         $d['homologacion'] = [
                             'azzorti_sku' => $prod->sku,
                             'azzorti_descripcion' => $this->nombre_producto($prod->texto_cercano, $prod->sku),
@@ -268,6 +266,24 @@ class M_captura extends CI_Model {
             $resultado[] = $d;
         }
         return $resultado;
+    }
+
+    /**
+     * Nombre del archivo de imagen ("{catalogo}_{pagina}_{sufijo}") del
+     * producto homologado, tomado del catalogo AL QUE PERTENECE el
+     * producto - antes se armaba con el catalogo Azzorti MAS RECIENTE,
+     * y si el producto era de otra campaña se mostraba una pagina que no
+     * tenia nada que ver (confirmado: olla P182902 del C17 mostraba la
+     * pag. 197 del C01 2027, unos elefantes decorativos). Devuelve null
+     * si esa imagen no existe en el servidor: mejor sin foto que con la
+     * foto equivocada.
+     */
+    private function foto_catalogo($prod, $sufijo) {
+        if (empty($prod->catalogo_id)) {
+            return null;
+        }
+        $nombre = "{$prod->catalogo_id}_{$prod->pagina}_{$sufijo}";
+        return file_exists(RUTA_ARCHIVOS . 'captura_v1/catalogo_paginas/' . $nombre) ? $nombre : null;
     }
 
     /**

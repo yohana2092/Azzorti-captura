@@ -79,7 +79,9 @@ class M_oferta_referencia extends CI_Model {
         $where_sql = 'comp = ' . $this->lit($competidor) . ' AND nomb_ofer = ' . $this->lit($nombre_oferta);
 
         if ($this->informix_util->existe_fila('ofer_refe', $where_sql)) {
-            $foto_sql = $foto_nombre === null ? 'foto' : 'COALESCE(' . $this->lit($foto_nombre) . ', foto)';
+            // Sin COALESCE: el Informix de produccion lo rechaza (ver
+            // M_producto_estrella::upsert). Aqui el nombre nunca es null.
+            $foto_sql = $foto_nombre === null ? 'foto' : $this->lit($foto_nombre);
             $sql = 'UPDATE ofer_refe SET foto = ' . $foto_sql . ', fact = ' . $this->lit($ahora) . ' WHERE ' . $where_sql;
             $this->db->query($sql);
         } else {

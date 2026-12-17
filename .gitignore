@@ -38,6 +38,15 @@ local_test/data/
 local_test/temporales/
 local_test/archivos/
 local_test/server.log
+local_test/*.log
+
+# Entregables (APK, zips para el desarrollador, catalogos PDF, documentos
+# internos): pesados y con informacion interna; el repo es publico.
+entregas/
+backend/cloudflared/
+backend/_doc_imgs/
+backend/_pptx_build/
+azzorti-captura-backend-deploy/php/libraries/*.zip
 local_test/tools/composer.phar
 
 # Dependencias de Composer instaladas LOCALMENTE para poder probar (ver
