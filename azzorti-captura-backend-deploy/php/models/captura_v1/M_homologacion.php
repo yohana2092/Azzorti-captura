@@ -58,6 +58,16 @@ class M_homologacion extends CI_Model {
     ];
 
     /**
+     * Prendas de la parte de arriba (pruebas en produccion Bolivia, dic-2026):
+     * un crop top negro de manga corta se parece mas a una polera negra que
+     * a otro "crop" de jean, pero con la categoria exacta solo salia el que
+     * decia "CROP". Si la categoria elegida es de esta familia, se buscan
+     * candidatos en toda la familia y se ordenan por parecido; los de la
+     * misma categoria tienen un bono para salir primero si se parecen igual.
+     */
+    const FAMILIA_PRENDA_SUPERIOR = ['CROP', 'POLERA', 'CAMISETA', 'BLUSA', 'BLUSON', 'CAMISA'];
+
+    /**
      * Conectores y sinonimos de genero que NO cuentan como "palabra
      * disparadora" al extraerla de la descripcion escrita a mano (ver
      * sugerir_venta_directa()) - el genero ya se evalua aparte
@@ -134,7 +144,7 @@ class M_homologacion extends CI_Model {
     // tokens/llamadas. Y cuantos quedan en el resultado final cuando la
     // comparacion visual si funciono (pedido explicito: "las 5 imagenes
     // que mas se parezcan").
-    const VISION_MAX_CANDIDATOS = 6;
+    const VISION_MAX_CANDIDATOS = 8;
     const VISION_MAX_RESULTADO = 5;
     // Por debajo de este % visual el candidato no se muestra.
     const VISION_MIN_PARECIDO = 25;
@@ -186,6 +196,19 @@ class M_homologacion extends CI_Model {
             $r = $resultado_visual[$i + 1] ?? null;
             $s['similitud_visual_pct'] = $r['pct'] ?? null;
             $s['_genero_visual'] = $r['genero'] ?? 'unisex';
+            // El OCR del servidor no leyo el precio ("34L9" -> Bs 0): se usa
+            // el que leyo la IA en la pagina y se guarda en cata_prod, asi
+            // la homologacion y el dashboard ya lo tienen la proxima vez.
+            if (!empty($r['precio']) && (float) ($s['precio'] ?? 0) <= 0) {
+                $s['precio'] = $r['precio'];
+                if (!empty($s['_cata_id'])) {
+                    $this->m_catalogo->guardar_precio($s['_cata_id'], $s['_pagina'], $s['sku'], $r['precio']);
+                }
+            }
+            // Nombre: solo si no se pudo sacar del texto impreso junto al codigo.
+            if (!empty($r['nombre']) && empty($s['_nombre_seguro']) && !empty($s['_cata_id'])) {
+                $s['descripcion'] = $r['nombre'] . ' - Ref. R' . ltrim((string) $s['sku'], 'Rr');
+            }
             // Miniatura recortada sobre el producto segun la ubicacion
             // que devolvio la IA (el recorte hecho al indexar, por
             // posicion del texto, solia caer en el fondo o en la modelo).
@@ -311,7 +334,8 @@ class M_homologacion extends CI_Model {
 
     private function quitar_ruta_local(array $sugerencias) {
         foreach ($sugerencias as &$s) {
-            unset($s['_ruta_local'], $s['_genero_visual'], $s['_coincide_nombre']);
+            unset($s['_ruta_local'], $s['_genero_visual'], $s['_coincide_nombre'],
+                $s['_cata_id'], $s['_pagina'], $s['_nombre_seguro']);
         }
         unset($s);
         return $sugerencias;
@@ -331,6 +355,9 @@ class M_homologacion extends CI_Model {
         $palabras = [];
         if (isset(self::CATEGORIA_RETAIL_PALABRA_CLAVE[$clave])) {
             $palabras = explode('|', self::CATEGORIA_RETAIL_PALABRA_CLAVE[$clave]);
+        }
+        if (array_intersect($palabras, self::FAMILIA_PRENDA_SUPERIOR)) {
+            $palabras = array_merge($palabras, self::FAMILIA_PRENDA_SUPERIOR);
         }
         // Ademas de la categoria del desplegable, el NOMBRE escrito por la
         // promotora ("Polera dama") - el catalogo de Bolivia no siempre
@@ -665,8 +692,30 @@ class M_homologacion extends CI_Model {
         $texto_principal_moda = trim(($captura['categoria'] ?? '') . ' ' . ($captura['descripcion'] ?? ''));
         $texto_secundario_moda = trim(($captura['caracteristicas'] ?? '') . ' ' . ($captura['detalle'] ?? ''));
 
+        // Bonos de orden (familia de prendas de arriba): primero los de la
+        // misma categoria elegida y los que mencionan el color capturado.
+        $clave_categoria = mb_strtolower(trim($this->texto_util->sin_acentos($captura['categoria'] ?? '')), 'UTF-8');
+        $palabras_categoria = isset(self::CATEGORIA_RETAIL_PALABRA_CLAVE[$clave_categoria])
+            ? explode('|', self::CATEGORIA_RETAIL_PALABRA_CLAVE[$clave_categoria]) : [];
+        $raiz_color = mb_strtoupper(mb_substr($this->texto_util->sin_acentos(trim($captura['color'] ?? '')), 0, 4), 'UTF-8');
+
         $sugerencias_moda = [];
         foreach ($candidatos_moda as $p) {
+            $texto_mayus = mb_strtoupper($this->texto_util->sin_acentos($p->texto_cercano ?? ''), 'UTF-8');
+            $bono = 0;
+            if ($palabras_categoria && preg_match('/\b(?:' . implode('|', array_map(fn($w) => preg_quote($w, '/'), $palabras_categoria)) . ')/u', $texto_mayus)) {
+                $bono += 10;
+            }
+            if (mb_strlen($raiz_color) >= 3 && preg_match('/\b' . preg_quote($raiz_color, '/') . '/u', $texto_mayus)) {
+                $bono += 10;
+            }
+            // Nombre impreso justo antes de "Ref. Rnnnn" ("4. Crop Top Ref.
+            // R6396"): antes se tomaba la primera prenda del texto y salia
+            // el nombre del vecino ("Vestido Cuba - Ref. R6396").
+            $nombre_ref = $this->texto_util->nombre_por_ref($p->texto_cercano, $p->producto_codigo);
+            $descripcion = $nombre_ref !== null
+                ? $nombre_ref . ' - Ref. R' . ltrim((string) $p->producto_codigo, 'Rr')
+                : preg_replace('/Ref\. (\d+)$/', 'Ref. R$1', $this->texto_util->descripcion_minima($p->texto_cercano, $p->producto_codigo));
             $foto_url = null;
             $foto_grande_url = null;
             if ($catalogo_azzorti) {
@@ -685,7 +734,7 @@ class M_homologacion extends CI_Model {
                 'categoria' => $captura['categoria'],
                 // "Ref. R4849" (con R), igual que sale impreso en el
                 // catalogo de Retail.
-                'descripcion' => preg_replace('/Ref\. (\d+)$/', 'Ref. R$1', $this->texto_util->descripcion_minima($p->texto_cercano, $p->producto_codigo)),
+                'descripcion' => $descripcion,
                 'color' => null,
                 'composicion' => $p->texto_cercano,
                 'silueta' => null,
@@ -699,10 +748,13 @@ class M_homologacion extends CI_Model {
                 // casos reales).
                 'foto_url' => $foto_url,
                 'foto_grande_url' => $foto_grande_url,
-                'score_similitud' => round(min(100, $score_nombre + $score_composicion), 1),
+                'score_similitud' => round(min(100, $score_nombre + $score_composicion + $bono), 1),
                 '_ruta_local' => $catalogo_azzorti
                     ? RUTA_ARCHIVOS . 'captura_v1/catalogo_paginas/' . "{$catalogo_azzorti->id}_{$p->pagina}_completa.png"
                     : null,
+                '_cata_id' => $catalogo_azzorti ? $catalogo_azzorti->id : null,
+                '_pagina' => $p->pagina,
+                '_nombre_seguro' => $nombre_ref !== null,
             ];
         }
 

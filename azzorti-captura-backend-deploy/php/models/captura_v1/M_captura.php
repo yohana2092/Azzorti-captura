@@ -64,7 +64,9 @@ class M_captura extends CI_Model {
                 $texto_pagina = implode(' ', array_map(fn($f) => $f->txt_cerc ?? '', $filas));
             }
         }
-        $nombre = $this->texto_util->nombre_producto($texto_pagina, $sku);
+        $nombre = $this->texto_util->nombre_producto($texto_pagina, $sku)
+            ?? $this->texto_util->nombre_por_ref($texto_cercano, $sku)
+            ?? $this->texto_util->nombre_por_ref($texto_pagina, $sku);
         if ($nombre) {
             return $nombre;
         }

@@ -49,7 +49,9 @@ class Vision_util {
      *   pagina (sale impreso como "COD. nnn" o "Ref. Rnnn").
      *
      * Devuelve un array [indice_1based => ['pct' => 0-100, 'caja' =>
-     * [x0, y0, x1, y1] fracciones 0-1 de la pagina, o null]] o null si la
+     * [x0, y0, x1, y1] fracciones 0-1 de la pagina, o null, 'genero',
+     * 'precio' => float|null y 'nombre' => string|null impresos del
+     * producto (solo si se pasaron $codigos)]] o null si la
      * llamada fallo por cualquier motivo (red, formato, lo que sea) - el
      * llamador SIEMPRE debe poder seguir funcionando solo con el ranking
      * de texto si esto devuelve null, nunca romper la respuesta por esto.
@@ -84,9 +86,13 @@ class Vision_util {
             . 'candidato segun como se ve y lo que dice la pagina: "femenino", "masculino" o "unisex" '
             . '(si no se puede saber, "unisex").'
             . ($lista_codigos !== '' ? ' El producto de cada candidato es el que tiene este codigo impreso '
-                . '(COD. o Ref.) en la pagina:' . $lista_codigos : '')
+                . '(COD. o Ref.) en la pagina:' . $lista_codigos
+                . ' De ESE producto lee tambien su nombre tal como esta impreso (ej. "Crop Top") y su PRECIO DE '
+                . 'VENTA en bolivianos ("Bs. NNN.NN" impreso junto a su nombre y codigo; NO el "P. Regular" NI '
+                . 'precios de otros productos de la pagina; si es "PAGO A CUOTAS", el precio TOTAL de contado / 1 '
+                . 'cuota, NO el valor de cada cuota). Si no lo puedes leer con seguridad, pon null.' : '')
             . ' Responde en JSON con esta forma exacta, sin nada mas: '
-            . '{"candidatos":[{"indice":1,"similitud_pct":0,"caja":[0,0,1,1],"genero":"unisex"}]} - "indice" es el numero '
+            . '{"candidatos":[{"indice":1,"similitud_pct":0,"caja":[0,0,1,1],"genero":"unisex","nombre":"...","precio":0}]} - "indice" es el numero '
             . 'de orden del candidato (1 = primer candidato adjunto despues de la foto capturada, 2 = '
             . 'segundo, asi sucesivamente). Incluye un objeto por cada candidato que te adjunte.';
 
@@ -96,7 +102,7 @@ class Vision_util {
             'prompt' => $prompt,
             'model' => self::MODELO,
             'reasoning_effort' => 'low',
-            'max_tokens' => '1200',
+            'max_tokens' => '1600',
             'nomb_agen' => self::NOMBRE_AGENTE,
         ];
         $rutas_archivos = array_merge([$ruta_foto_captura], array_values($candidatos_rutas));
@@ -136,10 +142,16 @@ class Vision_util {
         $resultado = [];
         foreach ($parsed['candidatos'] as $c) {
             if (is_array($c) && isset($c['indice'], $c['similitud_pct'])) {
+                // Precio y nombre impresos del producto (para cuando el OCR
+                // del servidor no los leyo: "34L9" en vez de "349.99").
+                $precio = isset($c['precio']) && is_numeric(str_replace(',', '.', (string) $c['precio']))
+                    ? (float) str_replace(',', '.', (string) $c['precio']) : null;
                 $resultado[(int) $c['indice']] = [
                     'pct' => max(0, min(100, (float) $c['similitud_pct'])),
                     'caja' => $this->caja_valida($c['caja'] ?? null),
                     'genero' => in_array($c['genero'] ?? null, ['femenino', 'masculino'], true) ? $c['genero'] : 'unisex',
+                    'precio' => $precio > 0 ? round($precio, 2) : null,
+                    'nombre' => !empty($c['nombre']) && is_string($c['nombre']) ? mb_substr(trim($c['nombre']), 0, 80) : null,
                 ];
             }
         }

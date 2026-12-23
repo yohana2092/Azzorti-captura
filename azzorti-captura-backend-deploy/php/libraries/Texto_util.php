@@ -1008,6 +1008,47 @@ class Texto_util {
     }
 
     /**
+     * Nombre de un producto de Moda impreso justo ANTES de su referencia:
+     * "3. Vestido Cuba Ref. R5813 4. Crop Top Ref. R6396" -> para 6396
+     * devuelve "Crop Top" (antes salia "Vestido Cuba", el primer nombre de
+     * la pagina). Toma las palabras que quedan entre la referencia anterior
+     * y la del producto, de atras hacia adelante, hasta el numero del
+     * titulo ("4.", que el OCR a veces lee "¿." o "A."). Null si no se puede.
+     */
+    public function nombre_por_ref($texto_cercano, $codigo) {
+        if (!$texto_cercano || $codigo === null || $codigo === '') {
+            return null;
+        }
+        $num = ltrim((string) $codigo, 'RrMm');
+        if (!ctype_digit($num)) {
+            return null;
+        }
+        $ref = 'R\s*E\s*[FIÍ1]\s*[.\-]?\s*:?\s*R?\s*M?\s*';
+        if (!preg_match('/' . $ref . preg_quote($num, '/') . '(?!\d)/iu', $texto_cercano, $m, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+        $antes = substr($texto_cercano, 0, $m[0][1]);
+        // Se corta en la referencia anterior (la del producto vecino).
+        if (preg_match_all('/' . $ref . '\d{3,}/iu', $antes, $mm, PREG_OFFSET_CAPTURE)) {
+            $ultima = end($mm[0]);
+            $antes = substr($antes, $ultima[1] + strlen($ultima[0]));
+        }
+        $tokens = preg_split('/\s+/u', trim(preg_replace('/[=|—_]+/u', ' ', $antes)));
+        $palabras = [];
+        for ($i = count($tokens) - 1; $i >= 0 && count($palabras) < 4; $i--) {
+            if (!preg_match('/^\p{L}+$/u', $tokens[$i])) {
+                break;
+            }
+            array_unshift($palabras, $tokens[$i]);
+        }
+        // Un nombre real empieza con mayuscula y una palabra de 3+ letras.
+        while ($palabras && (mb_strlen($palabras[0]) < 3 || !preg_match('/^\p{Lu}/u', $palabras[0]))) {
+            array_shift($palabras);
+        }
+        return $palabras ? implode(' ', $palabras) : null;
+    }
+
+    /**
      * Hasta 3 palabras alfabeticas que siguen INMEDIATAMENTE (separadas
      * solo por espacios) a la categoria detectada por descripcion_minima()
      * y que no son talla/precio/codigo - ver PALABRAS_CORTE_NOMBRE.

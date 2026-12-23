@@ -241,6 +241,21 @@ class M_catalogo extends CI_Model {
         }
     }
 
+    /**
+     * Guarda el precio que leyo la IA en la pagina (Vision_util::comparar)
+     * para un producto que el OCR dejo sin precio. Solo si no tenia uno:
+     * nunca pisa un precio ya leido.
+     */
+    public function guardar_precio($catalogo_id, $pagina, $producto_codigo, $precio) {
+        if (!is_numeric($precio) || (float) $precio <= 0) {
+            return;
+        }
+        $this->db->query('UPDATE cata_prod SET prec = ' . $this->lit((float) $precio)
+            . ' WHERE cata_id = ' . $this->lit($catalogo_id) . ' AND pagi = ' . $this->lit($pagina)
+            . ' AND prod_codi = ' . $this->lit($producto_codigo)
+            . ' AND (prec IS NULL OR prec <= 0)');
+    }
+
     /** server.py lineas 2485-2495. */
     public function resumen_productos($catalogo_id) {
         $id_lit = $this->lit($catalogo_id);
